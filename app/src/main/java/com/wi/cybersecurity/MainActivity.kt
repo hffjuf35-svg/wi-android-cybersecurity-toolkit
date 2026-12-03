@@ -518,7 +518,8 @@ private fun exportPdf(context: android.content.Context, events: List<com.wi.cybe
     try {
         val dir = File(context.cacheDir,"exports").apply { mkdirs() }
         val file = File(dir,"wi-security-events.pdf")
-        PdfDocument().use { pdf ->
+        val pdf = PdfDocument()
+        try {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize=11f }
             events.chunked(12).forEachIndexed { index, chunk ->
                 val page = pdf.startPage(PdfDocument.PageInfo.Builder(595,842,index+1).create())
@@ -537,7 +538,7 @@ private fun exportPdf(context: android.content.Context, events: List<com.wi.cybe
                 pdf.finishPage(page)
             }
             file.outputStream().use { pdf.writeTo(it) }
-        }
+        } finally { pdf.close() }
         val uri=FileProvider.getUriForFile(context,"com.wi.cybersecurity.fileprovider",file)
         val send=Intent(Intent.ACTION_SEND).apply {
             type="application/pdf"; putExtra(Intent.EXTRA_STREAM,uri)
