@@ -60,7 +60,9 @@ jobs:
 
       - name: Prepare licensed heritage artwork
         run: |
-          python3 - <<'PY'
+          python3 -m venv "$RUNNER_TEMP/wi-art-env"
+          "$RUNNER_TEMP/wi-art-env/bin/pip" install Pillow==11.3.0
+          "$RUNNER_TEMP/wi-art-env/bin/python" - <<'PY'
           import json, urllib.request, pathlib, io
           try:
               from PIL import Image
@@ -86,6 +88,14 @@ jobs:
 
       - name: Run Android lint
         run: ./gradlew --no-daemon lintDebug
+
+      - name: Upload lint report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wi-lint-report
+          path: app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
 
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug

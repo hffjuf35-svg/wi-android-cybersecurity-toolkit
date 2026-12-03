@@ -15,7 +15,7 @@ internal suspend fun queryAliases(context: Context, host: String): List<String>?
         cont.invokeOnCancellation { signal.cancel() }
         try {
             val network = context.getSystemService(ConnectivityManager::class.java)?.activeNetwork
-            DnsResolver.getInstance().rawQuery(network, host, 1, 5, 0, context.mainExecutor, signal,
+            DnsResolver.getInstance().rawQuery(network, cnameQuestion(host), DnsResolver.FLAG_EMPTY, context.mainExecutor, signal,
                 object : DnsResolver.Callback<ByteArray> {
                     override fun onAnswer(answer: ByteArray, rcode: Int) {
                         if (cont.isActive) cont.resume(if (rcode == 0) runCatching { parseAliases(answer) }.getOrNull() else null)
@@ -65,4 +65,28 @@ internal fun parseAliases(packet: ByteArray): List<String> {
         pos+=length
     }
     return results.distinct()
+}
+
+/** RFC 1035 question for CNAME (type 5), Internet class (1).
+ * The raw packet overload supports record types beyond the typed A/AAAA API.
+ */
+private fun cnameQuestion(host: String): ByteArray {
+    val ascii = java.net.IDN.toASCII(host.trimEnd('.'))
+    require(ascii.length in 1..253)
+    val buffer = java.io.ByteArrayOutputStream()
+    val out = java.io.DataOutputStream(buffer)
+    out.writeShort(java.security.SecureRandom().nextInt(65536))
+    out.writeShort(0x0100)
+    out.writeShort(1)
+    repeat(3) { out.writeShort(0) }
+    for (label in ascii.split('.')) {
+        val bytes = label.toByteArray(Charsets.US_ASCII)
+        require(bytes.size in 1..63)
+        out.writeByte(bytes.size)
+        out.write(bytes)
+    }
+    out.writeByte(0)
+    out.writeShort(5)
+    out.writeShort(1)
+    return buffer.toByteArray()
 }
