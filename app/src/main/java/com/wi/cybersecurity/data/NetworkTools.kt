@@ -231,7 +231,7 @@ object NetworkTools {
                     p.contains("CONTACTS") || p.contains("READ_SMS") || p.contains("READ_EXTERNAL_STORAGE") ||
                     p.contains("READ_MEDIA") || p.contains("WRITE_EXTERNAL_STORAGE")
             }
-            AppPermissionInfo(pm.getApplicationLabel(app).toString(), app.packageName, sensitive)
+            AppPermissionInfo(pm.getApplicationLabel(app).toString(), app.packageName, sensitive.map { permission -> val granted = pm.checkPermission(permission, app.packageName) == PackageManager.PERMISSION_GRANTED; permission + if (granted) " [GRANTED]" else " [NOT GRANTED]" })
         }.sortedBy { it.name.lowercase() }
     }
 }

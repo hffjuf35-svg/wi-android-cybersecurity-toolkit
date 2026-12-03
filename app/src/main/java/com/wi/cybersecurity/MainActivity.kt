@@ -1,6 +1,12 @@
 package com.wi.cybersecurity
 
 import android.os.Bundle
+import android.net.TrafficStats
+import android.graphics.pdf.PdfDocument
+import android.graphics.Paint
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.delay
 import android.content.Intent
 import android.content.ClipData
 import androidx.core.content.FileProvider
@@ -77,8 +83,8 @@ private fun WiApp(vm: WiViewModel) {
                             }
                         },
                         actions = {
-                            if (busy != null) CircularProgressIndicator(Modifier.size(22.dp).padding(end = 4.dp), color = Cyan, strokeWidth = 2.dp)
-                            IconButton(onClick = { vm.refresh() }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh", tint = Cyan) }
+                            if (busy != null) { CircularProgressIndicator(Modifier.size(22.dp).padding(end = 4.dp), color = Cyan, strokeWidth = 2.dp); TextButton(onClick = { vm.cancelTask() }) { Text(tr(language, "Stop", "إيقاف")) } }
+                            IconButton(onClick = { vm.refresh() }, enabled = busy == null) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh", tint = Cyan) }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = Bg)
                     )
@@ -161,9 +167,10 @@ private fun DashboardScreen(vm: WiViewModel, lang: String) {
             if (dns != null) DataLine(tr(lang, "DNS response", "استجابة DNS"), "${dns!!.elapsedMs} ms · ${dns!!.addresses.firstOrNull() ?: "—"}")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard(tr(lang, "MONITORING", "المراقبة"), tr(lang, "OFF", "متوقفة"), Icons.Filled.VisibilityOff, Modifier.weight(1f))
+            MetricCard(tr(lang, "MONITORING", "المراقبة"), tr(lang, "ON DEMAND", "عند الطلب"), Icons.Filled.VisibilityOff, Modifier.weight(1f))
             MetricCard(tr(lang, "ROOT", "روت"), tr(lang, "NOT REQUIRED", "غير مطلوب"), Icons.Filled.VerifiedUser, Modifier.weight(1f))
         }
+        TrafficPanel(lang)
         Text(tr(lang, "RECENT SECURITY EVENTS", "أحدث الأحداث الأمنية"), color = Cyan, fontWeight = FontWeight.Bold)
         if (events.isEmpty()) MutedText(tr(lang, "No events recorded yet.", "لا توجد أحداث مسجلة بعد."))
         events.take(5).forEach { EventRow(it, lang) }
@@ -235,6 +242,9 @@ private fun NetworkScreen(vm: WiViewModel, lang: String, busy: String?) {
 private fun SecurityScreen(vm: WiViewModel, lang: String) {
     val context = LocalContext.current
     val events by vm.events.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    var severity by rememberSaveable { mutableStateOf("ALL") }
+    val filtered = events.filter { (severity == "ALL" || it.severity == severity) && (it.message.contains(query, true) || it.category.contains(query, true)) }
     val lessons = listOf(
         "TCP/IP" to tr(lang, "Layers, addressing, routing, and transport protocols.", "الطبقات والعنونة والتوجيه وبروتوكولات النقل."),
         "DNS" to tr(lang, "How hostnames resolve to IP addresses; A, AAAA, and CNAME concepts.", "كيف تتحول أسماء النطاقات إلى عناوين IP؛ مفاهيم A وAAAA وCNAME."),
@@ -247,15 +257,21 @@ private fun SecurityScreen(vm: WiViewModel, lang: String) {
         Text(tr(lang, "DEFENSIVE SECURITY", "الأمن الدفاعي"), color = Cyan, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         PanelCard {
             Text(tr(lang, "SECURITY EVENT LOG", "سجل الأحداث الأمنية"), color = Cyan, fontWeight = FontWeight.Bold)
-            if (events.isEmpty()) MutedText(tr(lang, "No events yet.", "لا توجد أحداث بعد."))
-            events.forEach { EventRow(it, lang) }
-            Button(onClick = { exportEventsCsv(context, events) }, enabled = events.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(tr(lang, "Search events", "بحث الأحداث")) }, singleLine = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("ALL", "INFO", "NOTICE", "WARNING").forEach { level -> FilterChip(selected = severity == level, onClick = { severity = level }, label = { Text(level, style = MaterialTheme.typography.labelSmall) }) }
+            }
+            if (filtered.isEmpty()) MutedText(tr(lang, "No matching events.", "لا توجد أحداث مطابقة."))
+            filtered.forEach { EventRow(it, lang) }
+            Button(onClick = { exportEventsCsv(context, filtered) }, enabled = filtered.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Share, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(tr(lang, "Export event history as CSV", "تصدير سجل الأحداث بصيغة CSV"))
             }
         }
+        Button(onClick = { exportPdf(context, filtered) }, enabled = filtered.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text(tr(lang, "Export PDF", "تصدير PDF")) }
         Text(tr(lang, "LEARNING LAB", "مختبر التعلم"), color = Cyan, fontWeight = FontWeight.Bold)
+        LocalQuiz(lang)
         lessons.forEach { (title, body) ->
             PanelCard {
                 Text(title, color = Green, fontWeight = FontWeight.Bold)
@@ -274,7 +290,7 @@ private fun AppsScreen(vm: WiViewModel, lang: String, busy: String?) {
     val apps by vm.apps.collectAsState()
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text(tr(lang, "APPLICATION PERMISSION AUDIT", "تدقيق صلاحيات التطبيقات"), color = Cyan, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        MutedText(tr(lang, "Lists launcher apps visible to this app and highlights declared sensitive permissions. Android package visibility may hide other installed apps.", "يعرض تطبيقات المشغّل المرئية لهذا التطبيق ويبرز الصلاحيات الحساسة المعلنة. قد تخفي قيود رؤية الحزم في أندرويد تطبيقات أخرى مثبتة."))
+        MutedText(tr(lang, "Lists launcher apps visible to this app and highlights declared sensitive permissions and current grant status. Android package visibility may hide other installed apps.", "يعرض تطبيقات المشغّل المرئية لهذا التطبيق ويبرز الصلاحيات الحساسة المعلنة وحالة منحها. قد تخفي قيود رؤية الحزم في أندرويد تطبيقات أخرى مثبتة."))
         Button(onClick = { vm.auditApps() }, enabled = busy == null, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
             Icon(Icons.Filled.Security, contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -323,7 +339,7 @@ private fun SettingsScreen(vm: WiViewModel, lang: String, onLanguage: (String) -
         PanelCard {
             Text("wi · 1.0.0", color = Green, fontWeight = FontWeight.Bold)
             MutedText("Android 8.0+ · Rootless · Cyberpunk Neon")
-            MutedText(tr(lang, "Traffic statistics and per-app usage are not enabled in this build. Android requires special usage access or an explicit local VPN consent flow for deeper monitoring.", "إحصاءات حركة المرور واستخدام التطبيقات غير مفعّلة في هذا الإصدار. يتطلب أندرويد صلاحية خاصة أو موافقة صريحة على VPN محلي للمراقبة المتقدمة."))
+            MutedText(tr(lang, "Live aggregate traffic is available on the dashboard. No VPN or packet inspection is used. Per-app traffic is not available.", "تتوفر إحصاءات حركة المرور الإجمالية في الرئيسية. لا يُستخدم VPN أو فحص الحزم. إحصاءات كل تطبيق غير متاحة."))
         }
     }
 }
@@ -421,3 +437,109 @@ private fun exportEventsCsv(context: android.content.Context, events: List<com.w
 }
 
 private fun tr(lang: String, en: String, ar: String): String = if (lang == "ar") ar else en
+
+@Composable
+private fun TrafficPanel(lang: String) {
+    var running by remember { mutableStateOf(false) }
+    var samples by remember { mutableStateOf(emptyList<Pair<Long, Long>>()) }
+    var unavailable by remember { mutableStateOf(false) }
+    LaunchedEffect(running) {
+        if (running) {
+            var rx = TrafficStats.getTotalRxBytes()
+            var tx = TrafficStats.getTotalTxBytes()
+            var time = android.os.SystemClock.elapsedRealtime()
+            unavailable = rx < 0 || tx < 0
+            while (!unavailable) {
+                delay(1000)
+                val nextRx = TrafficStats.getTotalRxBytes()
+                val nextTx = TrafficStats.getTotalTxBytes()
+                val nextTime = android.os.SystemClock.elapsedRealtime()
+                if (nextRx < 0 || nextTx < 0) { unavailable = true; break }
+                val elapsed = (nextTime - time).coerceAtLeast(1)
+                if (nextRx >= rx && nextTx >= tx) samples = (samples + ((nextRx-rx)*1000/elapsed to (nextTx-tx)*1000/elapsed)).takeLast(60)
+                rx = nextRx; tx = nextTx; time = nextTime
+            }
+        }
+    }
+    PanelCard {
+        Text(tr(lang, "LIVE TRAFFIC", "حركة المرور المباشرة"), color = Cyan, fontWeight = FontWeight.Bold)
+        MutedText(tr(lang, "Device-wide byte counters; foreground only. No packet contents or app identities.", "عدادات البايتات الإجمالية للجهاز أثناء عرض الشاشة فقط، دون محتوى الحزم أو هوية التطبيقات."))
+        Button(onClick = { running = !running; if (running) { samples = emptyList(); unavailable = false } }, modifier = Modifier.fillMaxWidth()) { Text(if (running) tr(lang,"Stop monitoring","إيقاف المراقبة") else tr(lang,"Start monitoring","بدء المراقبة")) }
+        if (unavailable) MutedText(tr(lang,"Counters unavailable on this device","العدادات غير متاحة على هذا الجهاز"))
+        val latest = samples.lastOrNull()
+        DataLine(tr(lang,"Download","تنزيل"), latest?.let { "${it.first / 1024} KiB/s" } ?: "—")
+        DataLine(tr(lang,"Upload","رفع"), latest?.let { "${it.second / 1024} KiB/s" } ?: "—")
+        if (samples.size > 1) Canvas(Modifier.fillMaxWidth().height(110.dp)) {
+            val max = samples.maxOf { maxOf(it.first,it.second) }.coerceAtLeast(1).toFloat()
+            for (i in 1 until samples.size) {
+                val x1 = size.width * (i-1)/(samples.size-1)
+                val x2 = size.width * i/(samples.size-1)
+                drawLine(Cyan, Offset(x1,size.height*(1-samples[i-1].first/max)), Offset(x2,size.height*(1-samples[i].first/max)), 3f)
+                drawLine(Green, Offset(x1,size.height*(1-samples[i-1].second/max)), Offset(x2,size.height*(1-samples[i].second/max)), 3f)
+            }
+        }
+        MutedText(tr(lang,"Cyan: download · Green: upload · Last 60 samples","سماوي: تنزيل · أخضر: رفع · آخر 60 قراءة"))
+    }
+}
+
+@Composable
+private fun LocalQuiz(lang: String) {
+    val questions = listOf(
+        Triple(tr(lang,"Which record stores an IPv6 address?","أي سجل يخزن عنوان IPv6؟"), listOf("A","AAAA","CNAME"),1),
+        Triple(tr(lang,"Which header restricts content sources?","أي ترويسة تقيد مصادر المحتوى؟"), listOf("CSP","HSTS","ETag"),0),
+        Triple(tr(lang,"Does an open port prove a vulnerability?","هل المنفذ المفتوح دليل على ثغرة؟"), listOf(tr(lang,"Yes","نعم"),tr(lang,"No","لا")),1),
+        Triple(tr(lang,"What should happen if a TLS certificate is untrusted?","ماذا نفعل إذا كانت شهادة TLS غير موثوقة؟"), listOf(tr(lang,"Ignore","تجاهل"),tr(lang,"Reject connection","رفض الاتصال")),1)
+    )
+    var index by rememberSaveable { mutableStateOf(0) }
+    var answer by rememberSaveable { mutableStateOf(-1) }
+    var score by rememberSaveable { mutableStateOf(0) }
+    PanelCard {
+        Text(tr(lang,"LOCAL PRACTICE · NO NETWORK","تدريب محلي دون شبكة"), color = Green, fontWeight = FontWeight.Bold)
+        if (index >= questions.size) {
+            Text("${score}/${questions.size}")
+            Button(onClick = { index=0; answer=-1; score=0 }) { Text(tr(lang,"Restart","إعادة")) }
+        } else {
+            val q = questions[index]
+            Text("${index+1}/${questions.size} · ${q.first}")
+            q.second.forEachIndexed { i, option -> OutlinedButton(onClick = { answer=i; if(i==q.third) score++ }, enabled=answer==-1, modifier=Modifier.fillMaxWidth()) { Text(option) } }
+            if(answer!=-1) {
+                Text(if(answer==q.third) tr(lang,"Correct","صحيح") else tr(lang,"Correct answer: ","الإجابة الصحيحة: ")+q.second[q.third])
+                Button(onClick = { index++; answer=-1 }) { Text(tr(lang,"Next","التالي")) }
+            }
+        }
+    }
+}
+
+private fun exportPdf(context: android.content.Context, events: List<com.wi.cybersecurity.data.SecurityEvent>) {
+    try {
+        val dir = File(context.cacheDir,"exports").apply { mkdirs() }
+        val file = File(dir,"wi-security-events.pdf")
+        PdfDocument().use { pdf ->
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize=11f }
+            events.chunked(12).forEachIndexed { index, chunk ->
+                val page = pdf.startPage(PdfDocument.PageInfo.Builder(595,842,index+1).create())
+                paint.textSize=18f
+                page.canvas.drawText("wi - Security event report",36f,42f,paint)
+                paint.textSize=11f
+                var y=72f
+                chunk.forEach { e ->
+                    page.canvas.drawText("${Date(e.timestamp)} | ${e.category} | ${e.severity}",36f,y,paint)
+                    y+=15f
+                    val clean=e.message.replace("\n"," ")
+                    val lines=clean.chunked(85).take(2)
+                    lines.forEach { line -> page.canvas.drawText(line,36f,y,paint); y+=14f }
+                    y+=10f
+                }
+                pdf.finishPage(page)
+            }
+            file.outputStream().use { pdf.writeTo(it) }
+        }
+        val uri=FileProvider.getUriForFile(context,"com.wi.cybersecurity.fileprovider",file)
+        val send=Intent(Intent.ACTION_SEND).apply {
+            type="application/pdf"; putExtra(Intent.EXTRA_STREAM,uri)
+            clipData=ClipData.newUri(context.contentResolver,"wi PDF",uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send,"Export wi PDF"))
+    } catch(e: Exception) { android.widget.Toast.makeText(context,"PDF export failed",android.widget.Toast.LENGTH_LONG).show() }
+}

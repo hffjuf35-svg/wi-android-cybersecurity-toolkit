@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 
 class WiViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = EventsDatabase.get(application).events()
@@ -73,11 +75,15 @@ class WiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearHistory() = viewModelScope.launch { dao.clear() }
 
+    private var activeTask: Job? = null
+    fun cancelTask() { activeTask?.cancel() }
     private fun launchTask(name: String, block: suspend () -> Unit) {
-        viewModelScope.launch {
+        if (activeTask?.isActive == true) return
+        activeTask = viewModelScope.launch {
             _busy.value = name
             _error.value = null
             try { block() }
+            catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 _error.value = e.message ?: "Operation failed."
                 addEvent(name.uppercase(), _error.value ?: "Operation failed.", "WARNING")
