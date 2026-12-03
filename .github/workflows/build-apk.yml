@@ -3,28 +3,25 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-    tags:
-      - "v*"
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "**/*.gradle"
-      - "**/*.gradle.kts"
-      - "gradlew"
-      - "gradle.properties"
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Test and build debug APK
+    name: Validate, test, and build APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -35,34 +32,50 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Set up Gradle
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Generate and persist the official Gradle Wrapper
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version 8.9 --distribution-type bin
+          fi
+          chmod +x gradlew
+          if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -n "$(git status --porcelain -- gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties
+            git commit -m "build: add official Gradle wrapper"
+            git push origin HEAD:main || echo "::warning::Could not persist the generated wrapper to main; it is still available for this build."
+          fi
 
       - name: Verify Gradle Wrapper
-        run: |
-          if [ ! -f ./gradlew ]; then
-            echo "::error::Gradle Wrapper is missing. Add the complete Android project before running this workflow."
-            exit 1
-          fi
-          chmod +x ./gradlew
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Resolve Android dependencies
+        run: ./gradlew --no-daemon :app:dependencies --configuration debugRuntimeClasspath
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Run Android lint
+        run: ./gradlew --no-daemon lintDebug
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew --no-daemon assembleDebug
 
-      - name: Prepare APK artifact
+      - name: Verify and stage debug APK
         run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK" || { echo "::error::Debug APK missing or empty: $APK"; exit 1; }
           mkdir -p dist
-          APK_PATH="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n 1)"
-          if [ -z "$APK_PATH" ]; then
-            echo "::error::No debug APK was generated."
-            exit 1
-          fi
-          cp "$APK_PATH" dist/wi-debug.apk
+          cp "$APK" dist/wi-debug.apk
+          sha256sum dist/wi-debug.apk
 
-      - name: Upload APK artifact
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: wi-debug-apk
@@ -70,22 +83,64 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Configure release signing
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/wi-release.jks"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/wi-release.jks"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK" || { echo "::error::Signed release APK missing or empty."; exit 1; }
+          cp "$APK" dist/wi-release.apk
+          sha256sum dist/wi-release.apk
+
+      - name: Upload signed release APK
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: wi-release-apk
+          path: dist/wi-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
   publish-release:
-    name: Publish APK to GitHub Release
+    name: Publish versioned GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download APK artifact
+      - name: Download debug APK
         uses: actions/download-artifact@v4
         with:
           name: wi-debug-apk
           path: dist
 
-      - name: Publish release asset
+      - name: Download signed release APK when available
+        uses: actions/download-artifact@v4
+        with:
+          name: wi-release-apk
+          path: dist
+          if-no-artifact-found: ignore
+
+      - name: Publish APK assets
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: dist/wi-debug.apk
+          files: dist/*.apk
+          fail_on_unmatched_files: true

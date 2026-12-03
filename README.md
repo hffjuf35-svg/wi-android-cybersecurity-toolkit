@@ -1,60 +1,64 @@
 # wi — Android Cybersecurity Toolkit
 
-A rootless, bilingual Android cybersecurity and network-diagnostics toolkit with a Cyberpunk Neon interface, designed for HONOR phones and modern Android devices.
+A rootless Android network-diagnostics and defensive security toolkit for HONOR / MagicOS and compatible Android devices.
 
-> **Status:** Repository bootstrap. Android application source code has not yet been added. The implementation specification and GitHub Actions APK workflow are prepared.
+## Implemented in this repository
 
-## Project goals
+- Native Kotlin + Jetpack Compose + Material 3 app, MVVM ViewModel, and Room event history.
+- Cyberpunk dark dashboard with actual ConnectivityManager, LinkProperties, and NetworkInterface data.
+- DNS A/AAAA lookup using Android's system resolver, with measured lookup duration.
+- Bounded TCP connection checks for private IPv4 targets only (maximum 8 ports per run).
+- Conservative reachability discovery on the current private IPv4 /24 (ICMP filtering can hide devices).
+- HTTPS certificate inspection using the platform trust store and hostname verification.
+- HTTP security-header inspection using a non-mutating HEAD request.
+- Visible launcher-app permission audit, respecting Android package visibility.
+- Local event log and CSV export through Android's share sheet.
+- English / Arabic interface with LTR / RTL layout and built-in defensive learning notes.
 
-- Native Android application using Kotlin and Jetpack Compose.
-- No root, bootloader unlocking, custom ROM, or privileged access required.
-- Arabic (RTL) and English (LTR).
-- Cyberpunk Neon dark visual identity.
-- Real, permission-aware diagnostics—not fabricated dashboard data.
-- Privacy-first local storage and explicit user consent.
-- Defensive testing only on devices, networks, and websites the user owns or is authorized to assess.
+## Explicit limitations
 
-## Planned tools
-
-- Local network discovery and limited TCP connectivity checks.
-- DNS lookup and response timing.
-- Local/public IP classification and interface information.
-- HTTPS/TLS certificate inspection and safe HTTP security-header checks.
-- Android app permission auditing within package-visibility limits.
-- Optional traffic metadata monitoring using supported Android APIs and, only with consent, Android VpnService.
-- Local security event history and CSV/PDF export.
-- Educational lab mode with safe, local practice exercises.
-
-Android restrictions must be explained honestly. The app must not claim access to information that Android does not expose.
+- Android's public resolver API does not expose raw CNAME records; this build reports A/AAAA addresses.
+- Wi-Fi SSID/BSSID visibility is restricted on modern Android and may appear unavailable.
+- LAN discovery relies on ICMP reachability; many devices and networks block it.
+- Application visibility is limited to launcher apps exposed through the declared package query. It does not use QUERY_ALL_PACKAGES.
+- Per-app traffic statistics, VPN-based metadata capture, PDF export, and a full interactive vulnerable-lab environment are not implemented in this initial build.
+- No HTTPS decryption, credential collection, background surveillance, exploit testing, spoofing, brute force, or Wi-Fi disruption is implemented.
 
 ## Build
 
-After the Android source and Gradle Wrapper are added:
+Requirements: Android Studio with JDK 17, Android SDK 35, and Gradle 8.9.
+
+The workflow generates and persists the official Gradle Wrapper JAR if it is missing. After the wrapper is present:
 
 ```bash
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-Expected APK:
+Expected debug APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
-```
-app/build/outputs/apk/debug/app-debug.apk
-```
+## GitHub Actions and APK artifacts
 
-The GitHub Actions workflow at `.github/workflows/build-apk.yml` builds the debug APK when relevant Android/Gradle project files are pushed to `main`, and uploads it as a workflow artifact. It can also be run manually from the Actions tab. Pushing a version tag such as `v1.0.0` publishes the generated debug APK as a GitHub Release asset.
+- Push to `main`, a version tag (`vX.Y.Z`), or manual `workflow_dispatch` runs validation, unit tests, lint, and the debug build.
+- Debug APK artifact: `wi-debug-apk` (file name `wi-debug.apk`).
+- If all four signing secrets are configured, CI also builds and uploads `wi-release.apk` as `wi-release-apk`.
+- A version tag publishes a GitHub Release with the generated APK assets.
+- Required signing secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Never commit keystores or passwords.
 
-## Installation
+## Install on HONOR / MagicOS
 
-Download the APK artifact from a successful GitHub Actions run (or from Releases for a version tag), transfer it to the HONOR phone, and install it. Android may ask you to allow installation from that source.
+1. Download `wi-debug.apk` from a successful Actions run.
+2. Open the APK on the phone and allow installation from that source if Android asks.
+3. Install and launch **wi**.
+4. Keep network tests restricted to devices and websites you own or are authorized to assess.
 
-## Security and responsible use
+The app targets Android 8.0 (API 26) and requires no root. HONOR-specific behavior must be verified on the actual model and MagicOS release; emulator builds are not proof of physical-device compatibility.
 
-See [SECURITY.md](SECURITY.md). Scanning must be restricted to authorized targets. No credential theft, brute force, exploitation, Wi-Fi disruption, spoofing, covert surveillance, or bypassing Android security controls.
+## Privacy
 
-## Project specification
+No account, backend, analytics, or telemetry is required. Scan history remains in the local Room database. Internet access is used only when the user starts DNS, TCP, TLS, or HTTP diagnostics.
 
-See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for implementation requirements, UI design, modules, Android compatibility, privacy constraints, and delivery checklist.
+See [SECURITY.md](SECURITY.md) and [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md).
 
 ## License
 
-No open-source license has been selected yet. Until a license is added, standard copyright restrictions apply.
+No open-source license has been selected. Standard copyright restrictions apply.
