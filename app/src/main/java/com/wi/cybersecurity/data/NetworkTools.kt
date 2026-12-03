@@ -183,8 +183,8 @@ object NetworkTools {
                 cert.notBefore.toString(),
                 cert.notAfter.toString(),
                 days,
-                conn.sslSession?.protocol ?: "TLS",
-                conn.sslSession?.cipherSuite ?: "Unknown"
+                "TLS (platform negotiated)",
+                conn.cipherSuite ?: "Unknown"
             )
         } finally { conn.disconnect() }
     }

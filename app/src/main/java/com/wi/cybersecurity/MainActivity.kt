@@ -1,6 +1,10 @@
 package com.wi.cybersecurity
 
 import android.os.Bundle
+import android.content.Intent
+import android.content.ClipData
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -229,6 +233,7 @@ private fun NetworkScreen(vm: WiViewModel, lang: String, busy: String?) {
 
 @Composable
 private fun SecurityScreen(vm: WiViewModel, lang: String) {
+    val context = LocalContext.current
     val events by vm.events.collectAsState()
     val lessons = listOf(
         "TCP/IP" to tr(lang, "Layers, addressing, routing, and transport protocols.", "الطبقات والعنونة والتوجيه وبروتوكولات النقل."),
@@ -244,6 +249,11 @@ private fun SecurityScreen(vm: WiViewModel, lang: String) {
             Text(tr(lang, "SECURITY EVENT LOG", "سجل الأحداث الأمنية"), color = Cyan, fontWeight = FontWeight.Bold)
             if (events.isEmpty()) MutedText(tr(lang, "No events yet.", "لا توجد أحداث بعد."))
             events.forEach { EventRow(it, lang) }
+            Button(onClick = { exportEventsCsv(context, events) }, enabled = events.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Share, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(tr(lang, "Export event history as CSV", "تصدير سجل الأحداث بصيغة CSV"))
+            }
         }
         Text(tr(lang, "LEARNING LAB", "مختبر التعلم"), color = Cyan, fontWeight = FontWeight.Bold)
         lessons.forEach { (title, body) ->
@@ -383,5 +393,31 @@ private fun EventRow(event: com.wi.cybersecurity.data.SecurityEvent, lang: Strin
 
 @Composable
 private fun MutedText(text: String) { Text(text, color = Muted, style = MaterialTheme.typography.bodySmall) }
+
+private fun exportEventsCsv(context: android.content.Context, events: List<com.wi.cybersecurity.data.SecurityEvent>) {
+    runCatching {
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val file = File(dir, "wi-security-events.csv")
+        val csv = buildString {
+            appendLine("timestamp,category,severity,message")
+            events.forEach { event ->
+                fun quote(value: String): String {
+                    val q = 34.toChar()
+                    return q + value.replace(q.toString(), q.toString() + q).replace("\n", " ") + q
+                }
+                appendLine(listOf(quote(Date(event.timestamp).toInstant().toString()), quote(event.category), quote(event.severity), quote(event.message)).joinToString(","))
+            }
+        }
+        file.writeText(csv)
+        val uri = FileProvider.getUriForFile(context, "com.wi.cybersecurity.fileprovider", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/csv"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newUri(context.contentResolver, "wi CSV export", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, "Export wi event history"))
+    }
+}
 
 private fun tr(lang: String, en: String, ar: String): String = if (lang == "ar") ar else en
