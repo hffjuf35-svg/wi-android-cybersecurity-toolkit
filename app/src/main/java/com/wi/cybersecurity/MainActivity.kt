@@ -193,13 +193,15 @@ private fun NetworkScreen(vm: WiViewModel, lang: String, busy: String?) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(tr(lang, "NETWORK DIAGNOSTICS", "تشخيص الشبكة"), color = Cyan, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        ToolCard(tr(lang, "DNS ANALYZER", "محلل DNS"), tr(lang, "A/AAAA address lookup with measured resolver time. Android's standard resolver does not expose raw CNAME answers.", "بحث عناوين A/AAAA مع قياس زمن الاستجابة. محلل أندرويد القياسي لا يعرض سجلات CNAME الخام."), Icons.Filled.Dns) {
+        ToolCard(tr(lang, "DNS ANALYZER", "محلل DNS"), tr(lang, "A/AAAA lookup with measured resolver time and CNAME on Android 10+.", "بحث A/AAAA مع قياس زمن الاستجابة وCNAME على أندرويد 10 فأحدث."), Icons.Filled.Dns) {
             OutlinedTextField(dnsHost, { dnsHost = it }, Modifier.fillMaxWidth(), label = { Text(tr(lang, "Hostname", "اسم المضيف")) }, singleLine = true)
             Button(onClick = { vm.lookupDns(dnsHost) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text(tr(lang, "Run DNS lookup", "تنفيذ بحث DNS")) }
             if (dns != null) {
                 DataLine("Host", dns!!.host)
                 DataLine("Response", "${dns!!.elapsedMs} ms")
-                dns!!.addresses.forEach { DataLine("IP", it) }
+                dns!!.addresses.forEach { DataLine(if (it.contains(":")) "AAAA" else "A", it) }
+                val aliases = dns!!.aliases
+                if (aliases == null) DataLine("CNAME", tr(lang,"Unavailable","غير متاح")) else if (aliases.isEmpty()) DataLine("CNAME",tr(lang,"No alias returned","لم يرجع اسم مستعار")) else aliases.forEach { DataLine("CNAME",it) }
             }
         }
         ToolCard(tr(lang, "TCP PORT CHECK", "فحص منافذ TCP"), tr(lang, "Connection-based checks only. Private IPv4 targets, maximum 8 ports, 900 ms timeout. Use only on your own LAN.", "فحص اتصالات فقط. عناوين IPv4 الخاصة، وبحد أقصى 8 منافذ، ومهلة 900 مللي ثانية. استخدمه على شبكتك المصرح بها فقط."), Icons.Filled.Router) {
@@ -219,7 +221,9 @@ private fun NetworkScreen(vm: WiViewModel, lang: String, busy: String?) {
             if (tls != null) {
                 DataLine("Subject", tls!!.subject)
                 DataLine("Issuer", tls!!.issuer)
+                DataLine("Valid from", tls!!.validFrom)
                 DataLine("Valid until", tls!!.validUntil)
+                DataLine("Trust / hostname", tr(lang,"Validated","تم التحقق"))
                 DataLine("Days remaining", tls!!.daysRemaining.toString())
                 DataLine("Cipher", tls!!.cipher)
             }

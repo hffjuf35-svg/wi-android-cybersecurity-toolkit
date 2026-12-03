@@ -6,22 +6,22 @@ A rootless Android network-diagnostics and defensive security toolkit for HONOR 
 
 - Native Kotlin + Jetpack Compose + Material 3 app, MVVM ViewModel, and Room event history.
 - Cyberpunk dark dashboard with actual ConnectivityManager, LinkProperties, and NetworkInterface data.
-- DNS A/AAAA lookup using Android's system resolver, with measured lookup duration.
+- DNS A/AAAA lookup with measured duration and CNAME queries on Android 10+.
 - Bounded TCP connection checks for private IPv4 targets only (maximum 8 ports per run).
 - Conservative reachability discovery on the current private IPv4 /24 (ICMP filtering can hide devices).
 - HTTPS certificate inspection using the platform trust store and hostname verification.
 - HTTP security-header inspection using a non-mutating HEAD request.
 - Visible launcher-app permission audit, respecting Android package visibility.
-- Local event log and CSV export through Android's share sheet.
+- Local event log with search, severity filters, CSV and PDF sharing.
 - English / Arabic interface with LTR / RTL layout and built-in defensive learning notes.
 
 ## Explicit limitations
 
-- Android's public resolver API does not expose raw CNAME records; this build reports A/AAAA addresses.
+- CNAME uses the Android 10+ raw DNS resolver; Android 8/9 report CNAME unavailable.
 - Wi-Fi SSID/BSSID visibility is restricted on modern Android and may appear unavailable.
 - LAN discovery relies on ICMP reachability; many devices and networks block it.
 - Application visibility is limited to launcher apps exposed through the declared package query. It does not use QUERY_ALL_PACKAGES.
-- Per-app traffic statistics, VPN-based metadata capture, PDF export, and a full interactive vulnerable-lab environment are not implemented in this initial build.
+- Foreground device-wide traffic counters and a live chart use TrafficStats. Per-app traffic and VPN packet metadata are not implemented. The local lab is a four-question offline quiz, not a vulnerable-app environment. PDF reports include up to 170 characters per event; CSV retains full event messages.
 - No HTTPS decryption, credential collection, background surveillance, exploit testing, spoofing, brute force, or Wi-Fi disruption is implemented.
 
 ## Build

@@ -11,6 +11,7 @@ import android.content.pm.PackageManager.PackageInfoFlags
 import android.content.pm.PackageManager.ApplicationInfoFlags
 import android.content.pm.ApplicationInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -39,7 +40,7 @@ data class DeviceSnapshot(
     val internetValidated: Boolean
 )
 
-data class DnsResult(val host: String, val addresses: List<String>, val elapsedMs: Long)
+data class DnsResult(val host: String, val addresses: List<String>, val elapsedMs: Long, val aliases: List<String>? = null)
 data class PortResult(val host: String, val port: Int, val status: String, val elapsedMs: Long)
 data class HostResult(val address: String, val reachable: Boolean)
 data class TlsResult(
@@ -113,12 +114,14 @@ object NetworkTools {
         )
     }
 
-    suspend fun dnsLookup(hostInput: String): DnsResult = withContext(Dispatchers.IO) {
+    suspend fun dnsLookup(hostInput: String, context: Context? = null): DnsResult = withContext(Dispatchers.IO) {
         val host = hostInput.trim().removePrefix("https://").removePrefix("http://").substringBefore("/")
         require(host.isNotBlank() && host.length <= 253 && !host.contains(" ")) { "Enter a valid hostname." }
         val start = System.nanoTime()
         val addresses = InetAddress.getAllByName(host).map { it.hostAddress ?: "" }.filter { it.isNotBlank() }
-        DnsResult(host, addresses.distinct(), (System.nanoTime() - start) / 1_000_000)
+        val elapsed = (System.nanoTime() - start) / 1_000_000
+        val aliases = if (Build.VERSION.SDK_INT >= 29 && context != null) queryAliases(context, host) else null
+        DnsResult(host, addresses.distinct(), elapsed, aliases)
     }
 
     suspend fun scanPorts(hostInput: String, rawPorts: String): List<PortResult> = withContext(Dispatchers.IO) {
@@ -126,6 +129,7 @@ object NetworkTools {
         require(isPrivateIpv4(host)) { "For safety, TCP checks are limited to private IPv4 addresses on your LAN." }
         val ports = parsePorts(rawPorts)
         ports.map { port ->
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val start = System.nanoTime()
             val status = try {
                 Socket().use { socket ->

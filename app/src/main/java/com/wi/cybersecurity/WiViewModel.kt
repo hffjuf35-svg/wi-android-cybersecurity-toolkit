@@ -44,7 +44,7 @@ class WiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun lookupDns(host: String) = launchTask("dns") {
-        _dns.value = NetworkTools.dnsLookup(host)
+        _dns.value = NetworkTools.dnsLookup(host, getApplication())
         addEvent("DNS", "Resolved ${_dns.value?.host} in ${_dns.value?.elapsedMs} ms")
     }
 
