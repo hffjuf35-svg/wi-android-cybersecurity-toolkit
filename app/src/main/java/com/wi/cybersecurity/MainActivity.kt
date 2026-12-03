@@ -1,6 +1,13 @@
 package com.wi.cybersecurity
 
 import android.os.Bundle
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
 import android.net.TrafficStats
 import android.graphics.pdf.PdfDocument
 import android.graphics.Paint
@@ -38,14 +45,15 @@ import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
 
-private val Bg = Color(0xFF080D16)
-private val Panel = Color(0xFF111B2A)
-private val Cyan = Color(0xFF00E5FF)
-private val Green = Color(0xFF00E58A)
-private val Purple = Color(0xFF8057FF)
-private val Amber = Color(0xFFFFB547)
-private val Red = Color(0xFFFF5964)
-private val Muted = Color(0xFF9AA9BC)
+private val Bg = Color(0xFFF4EFE5)
+private val Panel = Color(0xFFFFFAF0)
+private val Cyan = Color(0xFF385447)
+private val Green = Color(0xFF52765B)
+private val Purple = Color(0xFF784C47)
+private val Amber = Color(0xFF856438)
+private val Red = Color(0xFFA33E39)
+private val Ink = Color(0xFF302C27)
+private val Muted = Color(0xFF696057)
 
 class MainActivity : ComponentActivity() {
     private val vm: WiViewModel by viewModels()
@@ -67,9 +75,10 @@ private fun WiApp(vm: WiViewModel) {
     val error by vm.error.collectAsState()
     val direction = if (language == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Cyan, secondary = Green, tertiary = Purple,
-        background = Bg, surface = Panel, onBackground = Color.White, onSurface = Color.White
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = Cyan, onPrimary = Color.White, secondary = Green, tertiary = Purple,
+        primaryContainer = Color(0xFFDCE6D9), onPrimaryContainer = Ink, surfaceVariant = Color(0xFFECE4D5), onSurfaceVariant = Muted, outline = Color(0xFF9C8054),
+        background = Bg, surface = Panel, onBackground = Ink, onSurface = Ink
     )) {
         CompositionLocalProvider(LocalLayoutDirection provides direction) {
             Scaffold(
@@ -78,8 +87,8 @@ private fun WiApp(vm: WiViewModel) {
                     TopAppBar(
                         title = {
                             Column {
-                                Text("wi", fontWeight = FontWeight.Black, color = Cyan)
-                                Text(tr(language, "CYBERSECURITY TOOLKIT", "عدة الأمن السيبراني"), style = MaterialTheme.typography.labelSmall, color = Muted)
+                                Text("wi", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = Cyan)
+                                Text(tr(language, "Security & privacy", "الأمان والخصوصية"), style = MaterialTheme.typography.labelSmall, color = Muted)
                             }
                         },
                         actions = {
@@ -138,6 +147,7 @@ private fun DashboardScreen(vm: WiViewModel, lang: String) {
     val dns by vm.dns.collectAsState()
     val events by vm.events.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        HeritageBanner(lang)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(tr(lang, "DEVICE OVERVIEW", "ملخص الجهاز"), color = Cyan, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -279,7 +289,7 @@ private fun SecurityScreen(vm: WiViewModel, lang: String) {
         lessons.forEach { (title, body) ->
             PanelCard {
                 Text(title, color = Green, fontWeight = FontWeight.Bold)
-                Text(body, color = Color.White)
+                Text(body, color = Ink)
             }
         }
         PanelCard {
@@ -304,7 +314,7 @@ private fun AppsScreen(vm: WiViewModel, lang: String, busy: String?) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(apps, key = { it.packageName }) { app ->
                 PanelCard {
-                    Text(app.name, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(app.name, color = Ink, fontWeight = FontWeight.Bold)
                     Text(app.packageName, color = Muted, style = MaterialTheme.typography.labelSmall)
                     if (app.permissions.isEmpty()) MutedText(tr(lang, "No highlighted sensitive permissions declared.", "لا توجد صلاحيات حساسة بارزة معلنة."))
                     else app.permissions.forEach { permission ->
@@ -342,7 +352,7 @@ private fun SettingsScreen(vm: WiViewModel, lang: String, onLanguage: (String) -
         }
         PanelCard {
             Text("wi · 1.0.0", color = Green, fontWeight = FontWeight.Bold)
-            MutedText("Android 8.0+ · Rootless · Cyberpunk Neon")
+            MutedText("Android 8.0+ · Rootless · Heritage")
             MutedText(tr(lang, "Live aggregate traffic is available on the dashboard. No VPN or packet inspection is used. Per-app traffic is not available.", "تتوفر إحصاءات حركة المرور الإجمالية في الرئيسية. لا يُستخدم VPN أو فحص الحزم. إحصاءات كل تطبيق غير متاحة."))
         }
     }
@@ -352,32 +362,34 @@ private fun SettingsScreen(vm: WiViewModel, lang: String, onLanguage: (String) -
 private fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Cyan.copy(alpha = .22f)),
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Amber.copy(alpha = .35f)),
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content) }
 }
 
 @Composable
 private fun ToolCard(title: String, description: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
     PanelCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = Cyan)
-            Spacer(Modifier.width(8.dp))
-            Text(title, color = Cyan, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(12.dp))
+            Text(title, color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, tint = Cyan)
         }
         MutedText(description)
-        content()
+        if (expanded) content()
     }
 }
 
 @Composable
 private fun MetricCard(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
-    Card(modifier, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Cyan.copy(alpha = .25f)), colors = CardDefaults.cardColors(containerColor = Panel)) {
+    Card(modifier, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Amber.copy(alpha = .35f)), colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, contentDescription = null, tint = Cyan)
             Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
-            Text(value, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(value, color = Ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -386,7 +398,7 @@ private fun MetricCard(label: String, value: String, icon: androidx.compose.ui.g
 private fun DataLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
         Text(label, color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(.36f))
-        Text(value, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(.64f))
+        Text(value, color = Ink, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(.64f))
     }
 }
 
@@ -405,7 +417,7 @@ private fun EventRow(event: com.wi.cybersecurity.data.SecurityEvent, lang: Strin
             Text(event.category, Modifier.padding(6.dp), color = color, style = MaterialTheme.typography.labelSmall)
         }
         Column(Modifier.weight(1f)) {
-            Text(event.message, color = Color.White, style = MaterialTheme.typography.bodySmall)
+            Text(event.message, color = Ink, style = MaterialTheme.typography.bodySmall)
             Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(event.timestamp)), color = Muted, style = MaterialTheme.typography.labelSmall)
         }
     }
@@ -479,10 +491,10 @@ private fun TrafficPanel(lang: String) {
                 val x1 = size.width * (i-1)/(samples.size-1)
                 val x2 = size.width * i/(samples.size-1)
                 drawLine(Cyan, Offset(x1,size.height*(1-samples[i-1].first/max)), Offset(x2,size.height*(1-samples[i].first/max)), 3f)
-                drawLine(Green, Offset(x1,size.height*(1-samples[i-1].second/max)), Offset(x2,size.height*(1-samples[i].second/max)), 3f)
+                drawLine(Amber, Offset(x1,size.height*(1-samples[i-1].second/max)), Offset(x2,size.height*(1-samples[i].second/max)), 3f)
             }
         }
-        MutedText(tr(lang,"Cyan: download · Green: upload · Last 60 samples","سماوي: تنزيل · أخضر: رفع · آخر 60 قراءة"))
+        MutedText(tr(lang,"Forest: download · Brass: upload · Last 60 samples","أخضر داكن: تنزيل · نحاسي: رفع · آخر 60 قراءة"))
     }
 }
 
@@ -547,4 +559,26 @@ private fun exportPdf(context: android.content.Context, events: List<com.wi.cybe
         }
         context.startActivity(Intent.createChooser(send,"Export wi PDF"))
     } catch(e: Exception) { android.widget.Toast.makeText(context,"PDF export failed",android.widget.Toast.LENGTH_LONG).show() }
+}
+
+@Composable
+private fun HeritageBanner(lang: String) {
+    val context = LocalContext.current
+    val imageId = remember(context) { context.resources.getIdentifier("heritage_globe", "drawable", context.packageName) }
+    var tilted by remember { mutableStateOf(false) }
+    val angle by animateFloatAsState(if (tilted) 12f else 0f, label = "artwork tilt")
+    PanelCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(tr(lang,"Your digital atlas","أطلسك الرقمي"), fontFamily = FontFamily.Serif, style = MaterialTheme.typography.headlineSmall, color = Cyan)
+                MutedText(tr(lang,"Explore your network with clarity.","استكشف شبكتك بوضوح وهدوء."))
+            }
+            if (imageId != 0) {
+                Image(painterResource(imageId), contentDescription = tr(lang,"Historic celestial globe, The Met","كرة سماوية تاريخية، متحف المتروبوليتان"), modifier = Modifier.size(112.dp).graphicsLayer { rotationY = angle; cameraDistance = 12f * density }.clickable { tilted = !tilted }, contentScale = ContentScale.Fit)
+            } else {
+                Icon(Icons.Filled.Public, contentDescription = null, tint = Amber, modifier = Modifier.size(64.dp))
+            }
+        }
+        if (imageId != 0) Text("The Met · 1695 · Public Domain", style = MaterialTheme.typography.labelSmall, color = Muted)
+    }
 }

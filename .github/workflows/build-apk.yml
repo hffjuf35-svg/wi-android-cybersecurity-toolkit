@@ -58,6 +58,26 @@ jobs:
       - name: Verify Gradle Wrapper
         uses: gradle/actions/wrapper-validation@v4
 
+      - name: Prepare licensed heritage artwork
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, pathlib, io
+          try:
+              from PIL import Image
+              req = urllib.request.Request("https://collectionapi.metmuseum.org/public/collection/v1/objects/199675", headers={"User-Agent":"wi-android-build"})
+              obj = json.load(urllib.request.urlopen(req, timeout=20))
+              assert obj["isPublicDomain"]
+              url = obj["primaryImageSmall"]
+              data = urllib.request.urlopen(url, timeout=20).read(8000000)
+              im = Image.open(io.BytesIO(data)).convert("RGB")
+              im.thumbnail((384,384))
+              dest = pathlib.Path("app/src/main/res/drawable-nodpi/heritage_globe.webp")
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              im.save(dest, "WEBP", quality=82)
+          except Exception as e:
+              print("::warning::Optional artwork unavailable; using bundled Material icon:", e)
+          PY
+
       - name: Resolve Android dependencies
         run: ./gradlew --no-daemon :app:dependencies --configuration debugRuntimeClasspath
 
