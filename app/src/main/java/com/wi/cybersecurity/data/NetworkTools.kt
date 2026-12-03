@@ -7,7 +7,8 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.content.pm.PackageManager
 import android.content.pm.PackageInfo
-import android.content.pm.PackageInfoFlags
+import android.content.pm.PackageManager.PackageInfoFlags
+import android.content.pm.PackageManager.ApplicationInfoFlags
 import android.content.pm.ApplicationInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -212,7 +213,7 @@ object NetworkTools {
     fun accessibleApps(context: Context): List<AppPermissionInfo> {
         val pm = context.packageManager
         val apps = if (Build.VERSION.SDK_INT >= 33) {
-            pm.getInstalledApplications(android.content.pm.ApplicationInfoFlags.of(0))
+            pm.getInstalledApplications(ApplicationInfoFlags.of(0))
         } else {
             @Suppress("DEPRECATION") pm.getInstalledApplications(0)
         }
